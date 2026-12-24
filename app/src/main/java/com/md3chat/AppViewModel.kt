@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
@@ -92,10 +93,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _modelsState = MutableStateFlow<ModelsState>(ModelsState.Idle)
     val modelsState: StateFlow<ModelsState> = _modelsState.asStateFlow()
 
+    val favoriteModels: StateFlow<Set<String>> = settingsRepository.favoriteModels
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
     private val _draft = MutableStateFlow<Draft?>(null)
     val draft: StateFlow<Draft?> = _draft.asStateFlow()
 
     private var streamJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val cached = settingsRepository.cachedModels.first()
+            if (cached.isNotEmpty()) {
+                _availableModels.value = cached.sortedBy { it.id }
+                _modelsState.value = ModelsState.Loaded(cached.size)
+            }
+        }
+    }
 
     fun startNewChat() {
         _activeSessionId.value = null
@@ -320,7 +334,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess { list ->
                     _availableModels.value = list
                     _modelsState.value = if (list.isEmpty()) ModelsState.Error else ModelsState.Loaded(list.size)
-                    if (list.isNotEmpty()) applyModelPrices(currentSettings.model, currentSettings.currency)
+                    if (list.isNotEmpty()) {
+                        settingsRepository.setCachedModels(list)
+                        applyModelPrices(currentSettings.model, currentSettings.currency)
+                    }
                 }
                 .onFailure { _modelsState.value = ModelsState.Error }
         }
@@ -331,9 +348,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         applyModelPrices(modelId, currentSettings.currency)
     }
 
-    private suspend fun applyModelPrices(modelId: String, currency: String) {
+    fun toggleFavorite(modelId: String) = viewModelScope.launch {
+        settingsRepository.toggleFavorite(modelId)
+    }
+
+    private suspend fun applyModelPrices(
+        modelId: String,
+        currency: String,
+        baseUrl: String = currentSettings.baseUrl,
+    ) {
         val info = _availableModels.value.firstOrNull { it.id == modelId }
-        val (input, output) = ModelCatalog.pricesPerMillion(info, modelId, currency)
+        val (input, output) = ModelCatalog.pricesPerMillion(info, modelId, currency, baseUrl)
         settingsRepository.setPriceInput(input)
         settingsRepository.setPriceOutput(output)
     }
@@ -347,7 +372,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setContextDepth(value: Int) = viewModelScope.launch { settingsRepository.setContextDepth(value) }
 
-    fun setBaseUrl(value: String) = viewModelScope.launch { settingsRepository.setBaseUrl(value) }
+    fun setBaseUrl(value: String) = viewModelScope.launch {
+        settingsRepository.setBaseUrl(value)
+        applyModelPrices(currentSettings.model, currentSettings.currency, value)
+    }
 
     fun setApiKey(value: String) = viewModelScope.launch { settingsRepository.setApiKey(value) }
 

@@ -57,6 +57,7 @@
     <string name="chat_rename_title">Rename chat</string>
     <string name="chat_rename_hint">Chat name</string>
     <string name="chat_cancel">Cancel</string>
+    <string name="chat_quick_model">Choose model</string>
     <string name="cd_pinned">Pinned</string>
 
     <string name="settings_title">Settings</string>
@@ -80,6 +81,8 @@
     <string name="settings_language_ru">Русский</string>
     <string name="settings_saved">Settings saved</string>
     <string name="settings_section_billing">Tokens &amp; cost</string>
+    <string name="settings_billing_summary">%1$s · %2$s / %3$s per 1M</string>
+    <string name="settings_billing_hint">An estimated tariff was filled in — adjust the numbers to match your API provider\'s prices.</string>
     <string name="settings_currency_rub">₽ Ruble</string>
     <string name="settings_currency_usd">$ USD</string>
     <string name="settings_price_input">Input price per 1M tokens</string>
@@ -89,7 +92,11 @@
     <string name="settings_model_tariff">In %1$s · Out %2$s per 1M</string>
     <string name="settings_model_choose">Choose a model</string>
     <string name="settings_model_search">Search models</string>
+    <string name="settings_models_refresh">Update model list</string>
+    <string name="settings_favorite_add">Add to favorites</string>
+    <string name="settings_favorite_remove">Remove from favorites</string>
     <string name="settings_filter_all">All</string>
+    <string name="settings_filter_favorites">Favorites</string>
     <string name="settings_filter_deepseek">DeepSeek</string>
     <string name="settings_filter_claude">Claude</string>
     <string name="settings_filter_gpt">GPT</string>

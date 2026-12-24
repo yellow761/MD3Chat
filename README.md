@@ -11,7 +11,7 @@
 [![Material 3](https://img.shields.io/badge/Material%203-Material%20You-6750A4?logo=materialdesign&logoColor=white)](https://m3.material.io)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20v1.2.0-8E7BFF?logo=android&logoColor=white)](https://github.com/yellow761/MD3Chat/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download-APK%20v1.2.1-8E7BFF?logo=android&logoColor=white)](https://github.com/yellow761/MD3Chat/releases/latest)
 
 > Русская версия доступна здесь: **[README_RU.md](README_RU.md)**
 
@@ -24,7 +24,7 @@
 - **Encrypted API key** — the key is encrypted with **AES/GCM** using a hardware-backed key in the **Android Keystore**, and never stored in plaintext.
 - **Smooth SSE streaming** — replies appear token by token over Server-Sent Events, with **Markdown** rendering and **copyable code blocks**. State updates are throttled so long answers stay lag-free.
 - **Token & cost tracking** — every reply shows prompt/completion token counts and an estimated cost in **₽ or $**, with a per-dialog total in the chat header. Prices are **auto-filled from the model's pricing** (or sensible per-model defaults) and stay editable.
-- **800+ models, instantly** — a compact model card opens a searchable sheet with vendor filters (All, DeepSeek, Claude, GPT, Gemini, Qwen) and a lazy list.
+- **800+ models, cached** — the model list is saved locally, so it opens instantly on the next launch. Tap the model chip in the chat header for a quick picker with **favorites**, search and a **refresh** button. Star any model to pin it to the top of every list, and filter by **Favorites** in the search sheet.
 - **Stay in control** — bound the output with **max tokens**, trim context with **context depth**, and pick a **role preset** (Default, Programmer, Translator EN ↔ RU, Analyst) in one tap.
 - **Stop & continue** — halt a stream instantly and keep the partial answer, then **Continue** to let the model finish exactly where it stopped.
 - **Attachments & message actions** — attach text/code files (📎), and long-press any message to **copy, share, regenerate**, or **edit & resend**.
@@ -42,7 +42,7 @@
 | Attachments | Text/code files picked with the system document picker, sent with your question |
 | Messages | Long-press to copy, share, regenerate, or edit and resend |
 | Chats | Smart titles, drawer search, pin, rename, delete, export to `.md` |
-| Models | Searchable picker with vendor filters; pricing auto-loaded from the API |
+| Models | Cached list (id + pricing), quick picker in the chat header, favorites pinned on top, vendor & Favorites filters |
 | Performance | Release build with R8 minification, throttled SSE state updates, keyed lazy list |
 | Cost | Prompt/completion tokens and cost per reply, per-dialog total, ₽/$ currency |
 | History | Local chat sessions and messages stored with Room |
@@ -55,7 +55,7 @@
 2. Open **Settings** from the top bar or the navigation drawer.
 3. Enter the **Base URL** of your OpenAI-compatible API, e.g. `https://api.openai.com/v1`.
 4. Paste your **API Key**.
-5. Tap the **model card**, then **Load models** and pick a model in the searchable sheet — the price is filled in automatically.
+5. Tap the **model card**, then **Load models** and pick a model in the searchable sheet — the price is filled in automatically. The list is cached for the next launch, and you can also tap the model chip in the chat header for a quick picker.
 6. *(Optional)* Set a **system prompt** or a **preset**, and tune **max tokens** / **context depth**.
 7. *(Optional)* In **Tokens & cost**, choose **₽ / $** and adjust the per-**1M** input/output prices.
 8. Tap **Save**, then chat — attach a file with **📎** and long-press messages for more actions.

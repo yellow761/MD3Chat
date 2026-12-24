@@ -34,7 +34,6 @@ import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
@@ -60,6 +59,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
@@ -71,6 +71,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -93,14 +94,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.md3chat.AppViewModel
 import com.md3chat.Draft
+import com.md3chat.ModelsState
 import com.md3chat.R
 import com.md3chat.data.local.entity.ChatSessionEntity
 import com.md3chat.data.local.entity.MessageEntity
 import com.md3chat.data.local.entity.MessageRole
-import com.md3chat.data.remote.dto.ModelInfo
 import com.md3chat.data.settings.AppSettings
 import com.md3chat.data.settings.Pricing
 import com.md3chat.ui.components.MarkdownContent
+import com.md3chat.ui.components.ModelPicker
 import com.md3chat.ui.components.TypingText
 import com.md3chat.ui.components.parseMarkdown
 import java.util.Locale
@@ -126,6 +128,8 @@ fun ChatScreen(
     val streamingMessageId by viewModel.streamingMessageId.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val models by viewModel.availableModels.collectAsState()
+    val modelsState by viewModel.modelsState.collectAsState()
+    val favorites by viewModel.favoriteModels.collectAsState()
     val draft by viewModel.draft.collectAsState()
 
     val context = LocalContext.current
@@ -133,8 +137,12 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
+    val modelSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var attachment by remember { mutableStateOf<Attachment?>(null) }
+    var showModelSheet by rememberSaveable { mutableStateOf(false) }
+    var modelQuery by rememberSaveable { mutableStateOf("") }
+    var modelFilter by rememberSaveable { mutableStateOf("") }
 
     val settingsValue = settings ?: AppSettings()
     val totalCost = remember(messages) { messages.sumOf { it.cost } }
@@ -197,8 +205,10 @@ fun ChatScreen(
                     title = {
                         ModelSelector(
                             current = settingsValue.model,
-                            models = models,
-                            onSelect = viewModel::selectModel,
+                            onClick = {
+                                if (models.isEmpty() && modelsState != ModelsState.Loading) viewModel.loadModels()
+                                showModelSheet = true
+                            },
                         )
                     },
                     navigationIcon = {
@@ -294,6 +304,30 @@ fun ChatScreen(
                     onDraftConsumed = viewModel::consumeDraft,
                 )
             }
+        }
+    }
+
+    if (showModelSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showModelSheet = false },
+            sheetState = modelSheetState,
+        ) {
+            ModelPicker(
+                models = models,
+                favorites = favorites,
+                loading = modelsState == ModelsState.Loading,
+                query = modelQuery,
+                onQueryChange = { modelQuery = it },
+                filter = modelFilter,
+                onFilterChange = { modelFilter = it },
+                onToggleFavorite = viewModel::toggleFavorite,
+                onSelect = { id ->
+                    viewModel.selectModel(id)
+                    showModelSheet = false
+                },
+                onLoad = { viewModel.loadModels() },
+                title = stringResource(R.string.chat_quick_model),
+            )
         }
     }
 }
@@ -468,46 +502,21 @@ private fun formatCost(cost: Double, currency: String): String {
 @Composable
 private fun ModelSelector(
     current: String,
-    models: List<ModelInfo>,
-    onSelect: (String) -> Unit,
+    onClick: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val options = remember(current, models) {
-        (listOf(current) + models.map { it.id }).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-    }
-    val visible = if (options.size > 40) options.take(40) else options
-
-    Box {
-        FilterChip(
-            selected = false,
-            onClick = { expanded = true },
-            label = { Text(text = current.ifBlank { stringResource(R.string.settings_model_hint) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-            trailingIcon = { Icon(imageVector = Icons.Outlined.ArrowDropDown, contentDescription = null) },
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            visible.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    onClick = {
-                        onSelect(option)
-                        expanded = false
-                    },
-                    leadingIcon = if (option == current) {
-                        { Icon(Icons.Outlined.Check, contentDescription = null) }
-                    } else {
-                        null
-                    },
-                )
-            }
-        }
-    }
+    FilterChip(
+        selected = false,
+        onClick = onClick,
+        label = { Text(text = current.ifBlank { stringResource(R.string.settings_model_hint) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Outlined.AutoAwesome,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        },
+        trailingIcon = { Icon(imageVector = Icons.Outlined.ArrowDropDown, contentDescription = null) },
+    )
 }
 
 @Composable

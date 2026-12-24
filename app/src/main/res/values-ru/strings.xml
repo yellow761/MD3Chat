@@ -57,6 +57,7 @@
     <string name="chat_rename_title">Переименовать чат</string>
     <string name="chat_rename_hint">Название чата</string>
     <string name="chat_cancel">Отмена</string>
+    <string name="chat_quick_model">Выбор модели</string>
     <string name="cd_pinned">Закреплено</string>
 
     <string name="settings_title">Настройки</string>
@@ -80,6 +81,8 @@
     <string name="settings_language_ru">Русский</string>
     <string name="settings_saved">Настройки сохранены</string>
     <string name="settings_section_billing">Учёт токенов и стоимости</string>
+    <string name="settings_billing_summary">%1$s · %2$s / %3$s за 1M</string>
+    <string name="settings_billing_hint">Подставлен ориентировочный тариф — скорректируйте цифры под цены вашего API-провайдера</string>
     <string name="settings_currency_rub">₽ Рубль</string>
     <string name="settings_currency_usd">$ Доллар</string>
     <string name="settings_price_input">Цена за 1M входных токенов</string>
@@ -89,7 +92,11 @@
     <string name="settings_model_tariff">Вх %1$s · Вых %2$s за 1M</string>
     <string name="settings_model_choose">Выберите модель</string>
     <string name="settings_model_search">Поиск моделей</string>
+    <string name="settings_models_refresh">Обновить список</string>
+    <string name="settings_favorite_add">В избранное</string>
+    <string name="settings_favorite_remove">Убрать из избранного</string>
     <string name="settings_filter_all">Все</string>
+    <string name="settings_filter_favorites">Избранные</string>
     <string name="settings_filter_deepseek">DeepSeek</string>
     <string name="settings_filter_claude">Claude</string>
     <string name="settings_filter_gpt">GPT</string>

@@ -5,6 +5,7 @@ import com.md3chat.data.remote.dto.ModelInfo
 object ModelCatalog {
 
     const val USD_TO_RUB = 90.0
+    const val PROXYAPI_MARKUP = 1.85
 
     private val fallbackUsdPerMillion: List<Pair<String, Pair<Double, Double>>> = listOf(
         "deepseek" to (0.14 to 0.28),
@@ -22,12 +23,22 @@ object ModelCatalog {
         return fallbackUsdPerMillion.firstOrNull { id.contains(it.first) }?.second ?: (0.15 to 0.60)
     }
 
-    fun pricesPerMillion(model: ModelInfo?, modelId: String, currency: String): Pair<Double, Double> {
+    fun markupFor(baseUrl: String): Double =
+        if (baseUrl.lowercase().contains("proxyapi")) PROXYAPI_MARKUP else 1.0
+
+    fun pricesPerMillion(
+        model: ModelInfo?,
+        modelId: String,
+        currency: String,
+        baseUrl: String = "",
+    ): Pair<Double, Double> {
         val fromApi = model != null && (model.promptPricePerToken > 0.0 || model.completionPricePerToken > 0.0)
         val usd = if (fromApi) {
             model!!.promptPricePerToken * 1_000_000 to model.completionPricePerToken * 1_000_000
         } else {
-            basePricesUsdPerMillion(modelId)
+            val base = basePricesUsdPerMillion(modelId)
+            val markup = markupFor(baseUrl)
+            base.first * markup to base.second * markup
         }
         return if (currency == Pricing.RUB) {
             usd.first * USD_TO_RUB to usd.second * USD_TO_RUB
