@@ -1,0 +1,17 @@
+package com.md3chat.data.remote.dto
+
+data class ChatMessage(
+    val role: String,
+    val content: String,
+) {
+    companion object {
+        const val ROLE_SYSTEM = "system"
+        const val ROLE_USER = "user"
+        const val ROLE_ASSISTANT = "assistant"
+    }
+}
+
+data class ModelInfo(
+    val id: String,
+    val ownedBy: String? = null,
+)
