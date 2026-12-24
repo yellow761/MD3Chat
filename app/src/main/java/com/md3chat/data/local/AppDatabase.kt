@@ -11,7 +11,7 @@ import com.md3chat.data.local.entity.MessageEntity
 
 @Database(
     entities = [ChatSessionEntity::class, MessageEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

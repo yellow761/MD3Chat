@@ -10,12 +10,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/**
- * AES/GCM key material is generated inside the Android Keystore and never
- * exported. The stored value is Base64(IV || ciphertext || tag) with a 12-byte
- * IV prefix, because Android's Keystore forbids reusing the IV and GCM needs it
- * again to decrypt.
- */
+// Stored value is Base64(IV || ciphertext): Android Keystore refuses to reuse a GCM IV,
+// so the 12-byte IV must be kept alongside the ciphertext to decrypt later.
 class CryptoManager(
     private val keyAlias: String = DEFAULT_KEY_ALIAS,
 ) {
@@ -34,7 +30,6 @@ class CryptoManager(
         return Base64.encodeToString(combined, Base64.NO_WRAP)
     }
 
-    /** Returns `null` on any failure, including a Keystore reset or tampered tag. */
     fun decrypt(storedValue: String): String? {
         if (storedValue.isEmpty()) return null
         return try {

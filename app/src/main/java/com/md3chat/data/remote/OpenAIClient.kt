@@ -2,6 +2,8 @@ package com.md3chat.data.remote
 
 import com.md3chat.data.remote.dto.ChatMessage
 import com.md3chat.data.remote.dto.ModelInfo
+import com.md3chat.data.remote.dto.StreamEvent
+import com.md3chat.data.remote.dto.TokenUsage
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +32,7 @@ class OpenAIClient(
         messages: List<ChatMessage>,
         model: String,
         temperature: Double? = null,
-    ): Flow<String> = callbackFlow {
+    ): Flow<StreamEvent> = callbackFlow {
         val request = try {
             buildChatRequest(messages, model, temperature)
         } catch (e: Exception) {
@@ -49,7 +51,7 @@ class OpenAIClient(
                     close()
                     return
                 }
-                parseDelta(data)?.let { trySend(it) }
+                parseEvent(data)?.let { trySend(it) }
             }
 
             override fun onClosed(eventSource: EventSource) {
@@ -105,6 +107,7 @@ class OpenAIClient(
             .put("model", model)
             .put("messages", messagesArray)
             .put("stream", true)
+            .put("stream_options", JSONObject().put("include_usage", true))
         if (temperature != null) payload.put("temperature", temperature)
 
         return Request.Builder()
@@ -128,16 +131,29 @@ class OpenAIClient(
         return "$base/$path"
     }
 
-    private fun parseDelta(data: String): String? {
+    private fun parseEvent(data: String): StreamEvent? {
         return try {
             val json = JSONObject(data)
-            val choices = json.optJSONArray("choices") ?: return null
-            if (choices.length() == 0) return null
-            val delta = choices.getJSONObject(0).optJSONObject("delta") ?: return null
-            delta.optString("content").ifEmpty { null }
+            StreamEvent(delta = parseDelta(json), usage = parseUsage(json))
         } catch (e: Exception) {
             null
         }
+    }
+
+    private fun parseDelta(json: JSONObject): String {
+        val choices = json.optJSONArray("choices")
+        if (choices == null || choices.length() == 0) return ""
+        val delta = choices.getJSONObject(0).optJSONObject("delta") ?: return ""
+        return delta.optString("content")
+    }
+
+    private fun parseUsage(json: JSONObject): TokenUsage? {
+        val usage = json.optJSONObject("usage") ?: return null
+        val prompt = usage.optInt("prompt_tokens")
+        val completion = usage.optInt("completion_tokens")
+        if (prompt == 0 && completion == 0) return null
+        val total = usage.optInt("total_tokens", prompt + completion)
+        return TokenUsage(promptTokens = prompt, completionTokens = completion, totalTokens = total)
     }
 
     private fun parseModels(body: String): List<ModelInfo> {

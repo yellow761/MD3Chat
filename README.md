@@ -11,7 +11,7 @@
 [![Material 3](https://img.shields.io/badge/Material%203-Material%20You-6750A4?logo=materialdesign&logoColor=white)](https://m3.material.io)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20v1.0.0-8E7BFF?logo=android&logoColor=white)](https://github.com/yellow761/MD3Chat/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download-APK%20v1.1.0-8E7BFF?logo=android&logoColor=white)](https://github.com/yellow761/MD3Chat/releases/latest)
 
 > Русская версия доступна здесь: **[README_RU.md](README_RU.md)**
 
@@ -22,7 +22,8 @@
 - **Any OpenAI-compatible API** — point it at any provider using a **Base URL** and API key. No vendor lock-in, no hardcoded endpoints.
 - **Lightweight & native** — a real Kotlin/Compose app, **no WebView**. Fast, smooth and battery-friendly.
 - **Encrypted API key** — the key is encrypted with **AES/GCM** using a hardware-backed key in the **Android Keystore**, and never stored in plaintext.
-- **Smooth SSE streaming** — replies appear token by token over Server-Sent Events, with **Markdown** rendering and **copyable code blocks**.
+- **Smooth SSE streaming** — replies appear token by token over Server-Sent Events, with **Markdown** rendering and **copyable code blocks**. State updates are throttled so long answers stay lag-free.
+- **Token & cost tracking** — every reply shows prompt/completion token counts and an estimated cost in **₽ or $**, with a per-dialog total in the chat header. Choose the currency and set your own per-1M-token prices.
 - **Material You** — **Dynamic Color** on Android 12+ with matching dark and light themes.
 - **Full RU / EN support** — switch language at runtime and choose per-app language (System / English / Русский).
 
@@ -32,8 +33,10 @@
 | --- | --- |
 | Connectivity | Any OpenAI-compatible `chat/completions` endpoint, model list from `/models` |
 | Chat | Streaming responses, Markdown + code blocks with copy & haptics |
+| Performance | Release build with R8 minification, throttled SSE state updates, keyed lazy list |
+| Cost | Prompt/completion tokens and cost per reply, per-dialog total, ₽/$ currency |
 | History | Local chat sessions and messages stored with Room |
-| Settings | Base URL, API Key, model picker, system prompt |
+| Settings | Base URL, API Key, model picker, system prompt, currency & token prices |
 | Privacy | API key encrypted in Android Keystore, history stays on device |
 | UI | Material 3, Dynamic Color, navigation drawer, onboarding |
 | Language | Per-app language, English & Russian |
@@ -46,7 +49,8 @@
 4. Paste your **API Key**.
 5. Tap **Load models**, then pick a **model**.
 6. *(Optional)* Set a **system prompt**.
-7. Tap **Save** and start chatting.
+7. *(Optional)* In **Tokens & cost**, choose **₽ / $** and set the price per **1M input / output tokens** to get accurate cost estimates.
+8. Tap **Save** and start chatting.
 
 ## Requirements
 
@@ -58,10 +62,11 @@
 ```bash
 git clone https://github.com/yellow761/MD3Chat.git
 cd MD3Chat
-./gradlew assembleDebug
+./gradlew assembleRelease
 ```
 
-The debug APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
+The optimized release APK is produced at `app/build/outputs/apk/release/app-release.apk`
+(R8 minification + resource shrinking are enabled).
 
 ## Tech stack
 
@@ -85,7 +90,7 @@ assets/            # logo and promo banner
 
 ## Contributing
 
-Issues and pull requests are welcome. CI builds a debug APK on every push.
+Issues and pull requests are welcome. CI builds a release APK on every push.
 
 ## License
 

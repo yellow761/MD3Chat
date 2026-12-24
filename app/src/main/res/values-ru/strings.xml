@@ -37,6 +37,8 @@
     <string name="chat_you">Вы</string>
     <string name="chat_assistant">Ассистент</string>
     <string name="chat_copied">Скопировано в буфер обмена</string>
+    <string name="chat_usage_tokens">↑ %1$d · ↓ %2$d ток. · %3$s</string>
+    <string name="chat_total_cost">Расход за диалог: %1$s</string>
 
     <string name="settings_title">Настройки</string>
     <string name="settings_section_connection">Подключение</string>
@@ -58,6 +60,12 @@
     <string name="settings_language_en">English</string>
     <string name="settings_language_ru">Русский</string>
     <string name="settings_saved">Настройки сохранены</string>
+    <string name="settings_section_billing">Учёт токенов и стоимости</string>
+    <string name="settings_currency_rub">₽ Рубль</string>
+    <string name="settings_currency_usd">$ Доллар</string>
+    <string name="settings_price_input">Цена за 1M входных токенов</string>
+    <string name="settings_price_output">Цена за 1M выходных токенов</string>
+    <string name="settings_price_hint">0.00</string>
 
     <string name="about_title">О приложении</string>
     <string name="about_version">Версия %1$s</string>

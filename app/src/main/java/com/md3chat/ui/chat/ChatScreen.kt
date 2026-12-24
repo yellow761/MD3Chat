@@ -70,7 +70,12 @@ import com.md3chat.data.local.entity.ChatSessionEntity
 import com.md3chat.data.local.entity.MessageEntity
 import com.md3chat.data.local.entity.MessageRole
 import com.md3chat.data.settings.AppSettings
-import com.md3chat.ui.components.MarkdownText
+import com.md3chat.data.settings.Pricing
+import com.md3chat.ui.components.MarkdownContent
+import com.md3chat.ui.components.TypingText
+import com.md3chat.ui.components.parseMarkdown
+import java.util.Locale
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 @Composable
@@ -84,6 +89,7 @@ fun ChatScreen(
     val messages by viewModel.messages.collectAsState()
     val activeId by viewModel.activeSessionId.collectAsState()
     val streaming by viewModel.streaming.collectAsState()
+    val streamingMessageId by viewModel.streamingMessageId.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val availableModels by viewModel.availableModels.collectAsState()
 
@@ -92,13 +98,19 @@ fun ChatScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
 
-    var input by rememberSaveable { mutableStateOf("") }
-    val model = settings?.model ?: AppSettings.DEFAULT_MODEL
+    val settingsValue = settings ?: AppSettings()
+    val model = settingsValue.model
+    val currencySymbol = Pricing.symbol(settingsValue.currency)
+    val totalCost = remember(messages) { messages.sumOf { it.cost } }
     val copiedMessage = stringResource(R.string.chat_copied)
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    val scrollToBottom: () -> Unit = {
+        if (messages.isNotEmpty()) {
+            scope.launch { listState.scrollToItem(messages.lastIndex) }
+        }
     }
+
+    LaunchedEffect(messages.size, streamingMessageId) { scrollToBottom() }
 
     ModalNavigationDrawer(
         modifier = modifier,
@@ -108,6 +120,7 @@ fun ChatScreen(
                 ChatDrawerContent(
                     sessions = sessions,
                     activeId = activeId,
+                    totalCostLabel = formatCost(totalCost, settingsValue.currency),
                     onNewChat = {
                         viewModel.startNewChat()
                         scope.launch { drawerState.close() }
@@ -147,6 +160,14 @@ fun ChatScreen(
                         }
                     },
                     actions = {
+                        if (totalCost > 0.0) {
+                            Text(
+                                text = formatCost(totalCost, settingsValue.currency),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = 4.dp),
+                            )
+                        }
                         IconButton(onClick = onOpenSettings) {
                             Icon(
                                 imageVector = Icons.Outlined.Tune,
@@ -174,29 +195,131 @@ fun ChatScreen(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(messages, key = { it.id }) { message ->
-                            MessageBubble(
+                        items(
+                            items = messages,
+                            key = { it.id },
+                            contentType = { it.role },
+                        ) { message ->
+                            MessageRow(
                                 message = message,
+                                isActiveStream = message.id == streamingMessageId,
+                                streamingTextFlow = viewModel.streamingText,
+                                currency = settingsValue.currency,
                                 onCopyCode = {
                                     scope.launch { snackbarHostState.showSnackbar(copiedMessage) }
                                 },
+                                onStreamGrow = scrollToBottom,
                             )
                         }
                     }
                 }
 
                 InputBar(
-                    value = input,
-                    onValueChange = { input = it },
                     enabled = !streaming,
-                    onSend = {
-                        viewModel.send(input)
-                        input = ""
-                    },
+                    onSend = viewModel::send,
                 )
             }
         }
     }
+}
+
+@Composable
+private fun MessageRow(
+    message: MessageEntity,
+    isActiveStream: Boolean,
+    streamingTextFlow: StateFlow<String>,
+    currency: String,
+    onCopyCode: (String) -> Unit,
+    onStreamGrow: () -> Unit,
+) {
+    val isUser = message.role == MessageRole.USER
+    val shape = if (isUser) {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 4.dp)
+    } else {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 20.dp)
+    }
+
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Surface(
+            shape = shape,
+            color = if (isUser) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            },
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            when {
+                isUser -> Text(
+                    text = message.content,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(14.dp),
+                )
+
+                isActiveStream -> {
+                    val streamingText by streamingTextFlow.collectAsState()
+                    LaunchedEffect(streamingText) { onStreamGrow() }
+                    TypingText(
+                        text = streamingText,
+                        modifier = Modifier.padding(14.dp),
+                    )
+                }
+
+                else -> {
+                    val blocks = remember(message.id, message.content) {
+                        parseMarkdown(message.content)
+                    }
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        MarkdownContent(blocks = blocks, onCopyCode = onCopyCode)
+                        if (message.completionTokens > 0) {
+                            UsageFooter(
+                                promptTokens = message.promptTokens,
+                                completionTokens = message.completionTokens,
+                                cost = message.cost,
+                                currency = currency,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageFooter(
+    promptTokens: Int,
+    completionTokens: Int,
+    cost: Double,
+    currency: String,
+) {
+    Text(
+        text = stringResource(
+            R.string.chat_usage_tokens,
+            promptTokens,
+            completionTokens,
+            formatCost(cost, currency),
+        ),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    )
+}
+
+private fun formatCost(cost: Double, currency: String): String {
+    val symbol = Pricing.symbol(currency)
+    val decimals = when {
+        cost >= 1.0 -> 2
+        cost >= 0.01 -> 3
+        else -> 4
+    }
+    return "~" + String.format(Locale.US, "%.${decimals}f", cost) + " " + symbol
 }
 
 @Composable
@@ -255,6 +378,7 @@ private fun ModelSelector(
 private fun ChatDrawerContent(
     sessions: List<ChatSessionEntity>,
     activeId: Long?,
+    totalCostLabel: String,
     onNewChat: () -> Unit,
     onSelectSession: (Long) -> Unit,
     onSettings: () -> Unit,
@@ -264,7 +388,13 @@ private fun ChatDrawerContent(
         Text(
             text = stringResource(R.string.chat_title),
             style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(start = 28.dp, top = 24.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 28.dp, top = 24.dp, bottom = 2.dp),
+        )
+        Text(
+            text = stringResource(R.string.chat_total_cost, totalCostLabel),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 28.dp, bottom = 12.dp),
         )
 
         NavigationDrawerItem(
@@ -328,49 +458,6 @@ private fun ChatDrawerContent(
 }
 
 @Composable
-private fun MessageBubble(
-    message: MessageEntity,
-    onCopyCode: (String) -> Unit,
-) {
-    val isUser = message.role == MessageRole.USER
-    val shape = if (isUser) {
-        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 4.dp)
-    } else {
-        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 20.dp)
-    }
-
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Surface(
-            shape = shape,
-            color = if (isUser) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHighest
-            },
-            modifier = Modifier.widthIn(max = 320.dp),
-        ) {
-            if (isUser) {
-                Text(
-                    text = message.content,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(14.dp),
-                )
-            } else {
-                MarkdownText(
-                    markdown = message.content.ifEmpty { if (message.isStreaming) "…" else "" },
-                    onCopyCode = onCopyCode,
-                    modifier = Modifier.padding(14.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun EmptyState(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
@@ -401,11 +488,11 @@ private fun EmptyState(modifier: Modifier = Modifier) {
 
 @Composable
 private fun InputBar(
-    value: String,
-    onValueChange: (String) -> Unit,
     enabled: Boolean,
-    onSend: () -> Unit,
+    onSend: (String) -> Unit,
 ) {
+    var text by rememberSaveable { mutableStateOf("") }
+
     Surface(tonalElevation = 3.dp) {
         Row(
             modifier = Modifier
@@ -414,8 +501,8 @@ private fun InputBar(
             verticalAlignment = Alignment.Bottom,
         ) {
             OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = text,
+                onValueChange = { text = it },
                 modifier = Modifier.weight(1f),
                 enabled = enabled,
                 placeholder = { Text(stringResource(R.string.chat_input_hint)) },
@@ -424,8 +511,12 @@ private fun InputBar(
             )
             Spacer(Modifier.width(8.dp))
             FilledIconButton(
-                onClick = onSend,
-                enabled = enabled && value.isNotBlank(),
+                onClick = {
+                    val outgoing = text
+                    onSend(outgoing)
+                    text = ""
+                },
+                enabled = enabled && text.isNotBlank(),
                 modifier = Modifier.size(48.dp),
             ) {
                 Icon(

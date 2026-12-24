@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -49,16 +50,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.md3chat.AppViewModel
 import com.md3chat.ModelsState
 import com.md3chat.R
+import com.md3chat.data.settings.Pricing
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
@@ -80,6 +83,10 @@ fun SettingsScreen(
     var apiKeyVisible by rememberSaveable { mutableStateOf(false) }
     var initialized by rememberSaveable { mutableStateOf(false) }
 
+    var currency by rememberSaveable { mutableStateOf(Pricing.USD) }
+    var priceInput by rememberSaveable { mutableStateOf("") }
+    var priceOutput by rememberSaveable { mutableStateOf("") }
+
     LaunchedEffect(settings) {
         val current = settings ?: return@LaunchedEffect
         if (!initialized) {
@@ -87,6 +94,9 @@ fun SettingsScreen(
             apiKey = current.apiKey
             model = current.model
             systemPrompt = current.systemPrompt
+            currency = current.currency
+            priceInput = formatPrice(current.priceInputPerMillion)
+            priceOutput = formatPrice(current.priceOutputPerMillion)
             initialized = true
         }
     }
@@ -118,6 +128,9 @@ fun SettingsScreen(
                         viewModel.setApiKey(apiKey)
                         viewModel.setModel(model)
                         viewModel.setSystemPrompt(systemPrompt)
+                        viewModel.setCurrency(currency)
+                        priceInput.toDoubleOrNull()?.let(viewModel::setPriceInput)
+                        priceOutput.toDoubleOrNull()?.let(viewModel::setPriceOutput)
                         scope.launch { snackbarHostState.showSnackbar(savedMessage) }
                     }) {
                         Text(stringResource(R.string.action_save))
@@ -287,12 +300,61 @@ fun SettingsScreen(
                 )
             }
 
+            Spacer(Modifier.height(4.dp))
+            SectionTitle(stringResource(R.string.settings_section_billing))
+
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = currency == Pricing.RUB,
+                    onClick = {
+                        currency = Pricing.RUB
+                        priceInput = formatPrice(Pricing.defaultInputPrice(Pricing.RUB))
+                        priceOutput = formatPrice(Pricing.defaultOutputPrice(Pricing.RUB))
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    label = { Text(stringResource(R.string.settings_currency_rub)) },
+                )
+                SegmentedButton(
+                    selected = currency == Pricing.USD,
+                    onClick = {
+                        currency = Pricing.USD
+                        priceInput = formatPrice(Pricing.defaultInputPrice(Pricing.USD))
+                        priceOutput = formatPrice(Pricing.defaultOutputPrice(Pricing.USD))
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    label = { Text(stringResource(R.string.settings_currency_usd)) },
+                )
+            }
+
+            OutlinedTextField(
+                value = priceInput,
+                onValueChange = { priceInput = it.filterPriceInput() },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.settings_price_input)) },
+                placeholder = { Text(stringResource(R.string.settings_price_hint)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+
+            OutlinedTextField(
+                value = priceOutput,
+                onValueChange = { priceOutput = it.filterPriceInput() },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.settings_price_output)) },
+                placeholder = { Text(stringResource(R.string.settings_price_hint)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+
             Button(
                 onClick = {
                     viewModel.setBaseUrl(baseUrl)
                     viewModel.setApiKey(apiKey)
                     viewModel.setModel(model)
                     viewModel.setSystemPrompt(systemPrompt)
+                    viewModel.setCurrency(currency)
+                    priceInput.toDoubleOrNull()?.let(viewModel::setPriceInput)
+                    priceOutput.toDoubleOrNull()?.let(viewModel::setPriceOutput)
                     scope.launch { snackbarHostState.showSnackbar(savedMessage) }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -300,6 +362,21 @@ fun SettingsScreen(
                 Text(stringResource(R.string.action_save))
             }
         }
+    }
+}
+
+private fun formatPrice(value: Double): String =
+    if (value == value.toLong().toDouble()) value.toLong().toString()
+    else String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+
+private fun String.filterPriceInput(): String {
+    val filtered = filter { it.isDigit() || it == '.' || it == ',' }
+    val normalized = filtered.replace(',', '.')
+    val firstDot = normalized.indexOf('.')
+    return if (firstDot >= 0) {
+        normalized.substring(0, firstDot + 1) + normalized.substring(firstDot + 1).filter { it.isDigit() }
+    } else {
+        normalized
     }
 }
 

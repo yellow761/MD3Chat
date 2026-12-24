@@ -45,7 +45,6 @@ sealed interface MdBlock {
     data object Divider : MdBlock
 }
 
-// Unclosed fences are emitted as code blocks so a streaming reply never drops text.
 fun parseMarkdown(markdown: String): List<MdBlock> {
     val lines = markdown.split('\n')
     val blocks = mutableListOf<MdBlock>()
@@ -102,12 +101,11 @@ fun parseMarkdown(markdown: String): List<MdBlock> {
 }
 
 @Composable
-fun MarkdownText(
-    markdown: String,
+fun MarkdownContent(
+    blocks: List<MdBlock>,
     onCopyCode: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val blocks = remember(markdown) { parseMarkdown(markdown) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { block ->
             when (block) {
@@ -126,7 +124,7 @@ fun MarkdownText(
                     style = MaterialTheme.typography.bodyLarge,
                 )
 
-                is MdBlock.Code -> CodeBlock(block, onCopyCode)
+                is MdBlock.Code -> CodeBlockLayout(block, onCopyCode)
 
                 MdBlock.Divider -> Box(
                     modifier = Modifier
@@ -141,7 +139,30 @@ fun MarkdownText(
 }
 
 @Composable
-private fun CodeBlock(block: MdBlock.Code, onCopyCode: (String) -> Unit) {
+fun MarkdownText(
+    markdown: String,
+    onCopyCode: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    cacheKey: Any? = null,
+) {
+    val blocks = remember(cacheKey, markdown) { parseMarkdown(markdown) }
+    MarkdownContent(blocks = blocks, onCopyCode = onCopyCode, modifier = modifier)
+}
+
+@Composable
+fun TypingText(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text.ifEmpty { "\u2026" },
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun CodeBlockLayout(block: MdBlock.Code, onCopyCode: (String) -> Unit) {
     val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
 
@@ -188,7 +209,7 @@ private fun CodeBlock(block: MdBlock.Code, onCopyCode: (String) -> Unit) {
 }
 
 @Composable
-fun inlineMarkdown(text: String): AnnotatedString {
+private fun inlineMarkdown(text: String): AnnotatedString {
     val codeBg = MaterialTheme.colorScheme.surfaceVariant
     val codeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val linkColor = MaterialTheme.colorScheme.primary

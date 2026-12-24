@@ -14,8 +14,10 @@ import com.md3chat.data.local.entity.MessageEntity
 import com.md3chat.data.local.entity.MessageRole
 import com.md3chat.data.remote.OpenAIClient
 import com.md3chat.data.remote.dto.ChatMessage
+import com.md3chat.data.remote.dto.TokenUsage
 import com.md3chat.data.settings.AppSettings
 import com.md3chat.data.settings.SettingsRepository
+import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +72,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _streaming = MutableStateFlow(false)
     val streaming: StateFlow<Boolean> = _streaming.asStateFlow()
 
+    private val _streamingMessageId = MutableStateFlow<Long?>(null)
+    val streamingMessageId: StateFlow<Long?> = _streamingMessageId.asStateFlow()
+
+    private val _streamingText = MutableStateFlow("")
+    val streamingText: StateFlow<String> = _streamingText.asStateFlow()
+
     private val _availableModels = MutableStateFlow<List<String>>(emptyList())
     val availableModels: StateFlow<List<String>> = _availableModels.asStateFlow()
 
@@ -120,32 +128,73 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 .map { ChatMessage(role = it.role.name.lowercase(), content = it.content) }
 
             val payload = buildList {
-                if (snapshot.systemPrompt.isNotBlank()) {
-                    add(ChatMessage(ChatMessage.ROLE_SYSTEM, snapshot.systemPrompt))
-                }
+                add(ChatMessage(ChatMessage.ROLE_SYSTEM, systemPromptFor(snapshot.model, snapshot.systemPrompt)))
                 addAll(history)
             }
+            val promptTokensFallback = estimateTokens(payload.joinToString("\n") { it.content })
 
             _streaming.value = true
+            _streamingMessageId.value = assistantId
+            _streamingText.value = ""
+
             val builder = StringBuilder()
+            var usage: TokenUsage? = null
+            var lastEmit = 0L
+
             try {
-                openAiClient.streamChat(payload, snapshot.model).collect { chunk ->
-                    builder.append(chunk)
-                    messageDao.updateContent(assistantId, builder.toString(), true)
+                openAiClient.streamChat(payload, snapshot.model).collect { event ->
+                    if (event.usage != null) usage = event.usage
+                    if (event.delta.isEmpty()) return@collect
+                    builder.append(event.delta)
+                    val now = System.currentTimeMillis()
+                    if (now - lastEmit >= STREAM_THROTTLE_MS) {
+                        _streamingText.value = builder.toString()
+                        lastEmit = now
+                    }
                 }
-                messageDao.updateContent(assistantId, builder.toString(), false)
+                _streamingText.value = builder.toString()
+                persistAssistant(snapshot, assistantId, builder.toString(), usage, promptTokensFallback)
             } catch (e: Exception) {
                 val prefix = if (builder.isEmpty()) "" else "\n\n"
-                messageDao.updateContent(
-                    assistantId,
-                    builder.toString() + prefix + "⚠️ " + (e.message ?: e::class.simpleName),
-                    false,
-                )
+                val errorText = builder.toString() + prefix + "\u26A0\uFE0F " +
+                    (e.message ?: e::class.simpleName)
+                _streamingText.value = errorText
+                persistAssistant(snapshot, assistantId, errorText, usage, promptTokensFallback)
             } finally {
                 _streaming.value = false
+                _streamingMessageId.value = null
+                _streamingText.value = ""
             }
         }
     }
+
+    private suspend fun persistAssistant(
+        settings: AppSettings,
+        assistantId: Long,
+        content: String,
+        usage: TokenUsage?,
+        promptTokensFallback: Int,
+    ) {
+        val promptTokens = usage?.promptTokens ?: promptTokensFallback
+        val completionTokens = usage?.completionTokens ?: estimateTokens(content)
+        val cost = settings.costOf(promptTokens, completionTokens)
+        messageDao.finalize(
+            id = assistantId,
+            content = content,
+            isStreaming = false,
+            promptTokens = promptTokens,
+            completionTokens = completionTokens,
+            cost = cost,
+        )
+    }
+
+    private fun systemPromptFor(model: String, userPrompt: String): String {
+        val directive = "You are running as model: $model. " +
+            "If the user asks which model you are, state this exact model ID."
+        return if (userPrompt.isBlank()) directive else "$directive\n\n$userPrompt"
+    }
+
+    private fun estimateTokens(text: String): Int = ceil(text.length / CHARS_PER_TOKEN).toInt()
 
     fun loadModels() {
         if (_modelsState.value == ModelsState.Loading) return
@@ -168,6 +217,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setModel(value: String) = viewModelScope.launch { settingsRepository.setModel(value) }
 
+    fun setCurrency(value: String) = viewModelScope.launch { settingsRepository.setCurrency(value) }
+
+    fun setPriceInput(value: Double) = viewModelScope.launch { settingsRepository.setPriceInput(value) }
+
+    fun setPriceOutput(value: Double) = viewModelScope.launch { settingsRepository.setPriceOutput(value) }
+
     fun completeOnboarding() = viewModelScope.launch { settingsRepository.setOnboardingCompleted(true) }
 
     fun replayOnboarding() = viewModelScope.launch { settingsRepository.setOnboardingCompleted(false) }
@@ -184,6 +239,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
+        private const val STREAM_THROTTLE_MS = 70L
+        private const val CHARS_PER_TOKEN = 3.5
+
         val Factory = viewModelFactory {
             initializer { AppViewModel(this[APPLICATION_KEY] as Application) }
         }

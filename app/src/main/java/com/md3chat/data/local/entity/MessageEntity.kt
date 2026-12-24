@@ -27,4 +27,7 @@ data class MessageEntity(
     val content: String,
     val createdAt: Long = System.currentTimeMillis(),
     val isStreaming: Boolean = false,
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val cost: Double = 0.0,
 )
