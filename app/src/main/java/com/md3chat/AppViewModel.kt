@@ -119,10 +119,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _activeSessionId.value = id
     }
 
-    fun send(text: String, attachmentName: String? = null, attachmentBody: String? = null) {
+    fun send(
+        text: String,
+        attachmentName: String? = null,
+        attachmentBody: String? = null,
+        imageDataUrl: String? = null,
+    ) {
         val question = text.trim()
         if (_streaming.value) return
-        if (question.isEmpty() && attachmentBody.isNullOrBlank()) return
+        if (question.isEmpty() && attachmentBody.isNullOrBlank() && imageDataUrl.isNullOrBlank()) return
         val settings = currentSettings
 
         streamJob = viewModelScope.launch {
@@ -139,7 +144,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 newId
             }
 
-            messageDao.insert(MessageEntity(sessionId = sessionId, role = MessageRole.USER, content = content))
+            messageDao.insert(
+                MessageEntity(
+                    sessionId = sessionId,
+                    role = MessageRole.USER,
+                    content = content,
+                    imageDataUrl = imageDataUrl,
+                ),
+            )
             val assistantId = messageDao.insert(
                 MessageEntity(
                     sessionId = sessionId,
@@ -297,7 +309,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     ): List<ChatMessage> {
         var history = messageDao.getMessages(sessionId).filter { it.id != excludeId }
         if (settings.contextDepth > 0) history = history.takeLast(settings.contextDepth)
-        return history.map { ChatMessage(it.role.name.lowercase(), it.content) }
+        return history.map { ChatMessage(it.role.name.lowercase(), it.content, it.imageDataUrl) }
     }
 
     private fun composeUserContent(question: String, attachmentName: String?, attachmentBody: String?): String {
@@ -371,6 +383,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setMaxTokens(value: Int) = viewModelScope.launch { settingsRepository.setMaxTokens(value) }
 
     fun setContextDepth(value: Int) = viewModelScope.launch { settingsRepository.setContextDepth(value) }
+
+    fun setLiquidGlass(value: Boolean) = viewModelScope.launch { settingsRepository.setLiquidGlass(value) }
 
     fun setBaseUrl(value: String) = viewModelScope.launch {
         settingsRepository.setBaseUrl(value)

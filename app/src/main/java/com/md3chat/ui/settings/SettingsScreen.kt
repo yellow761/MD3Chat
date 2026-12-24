@@ -48,6 +48,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -63,6 +64,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,6 +77,7 @@ import com.md3chat.ModelsState
 import com.md3chat.R
 import com.md3chat.data.settings.Pricing
 import com.md3chat.ui.components.ModelPicker
+import com.md3chat.ui.components.liquidGlass
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -145,6 +148,7 @@ fun SettingsScreen(
         languageTag.startsWith("ru") -> 2
         else -> 0
     }
+    val glassEnabled = settings?.liquidGlassEnabled == true
 
     val save: () -> Unit = {
         viewModel.setBaseUrl(baseUrl)
@@ -229,6 +233,7 @@ fun SettingsScreen(
                 priceInput = priceInput,
                 priceOutput = priceOutput,
                 loading = modelsState == ModelsState.Loading,
+                glass = glassEnabled,
                 onClick = {
                     if (availableModels.isEmpty() && modelsState != ModelsState.Loading) viewModel.loadModels()
                     showSheet = true
@@ -354,6 +359,17 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(4.dp))
+            SectionTitle(stringResource(R.string.settings_section_appearance))
+
+            SettingSwitchRow(
+                title = stringResource(R.string.settings_liquid_glass),
+                description = stringResource(R.string.settings_liquid_glass_desc),
+                checked = glassEnabled,
+                onCheckedChange = viewModel::setLiquidGlass,
+                glass = glassEnabled,
+            )
+
+            Spacer(Modifier.height(4.dp))
             SectionTitle(stringResource(R.string.settings_section_billing))
 
             BillingCard(
@@ -361,6 +377,7 @@ fun SettingsScreen(
                 currency = currency,
                 priceInput = priceInput,
                 priceOutput = priceOutput,
+                glass = glassEnabled,
                 onToggle = { billingExpanded = !billingExpanded },
                 onCurrencyChange = { selected ->
                     currency = selected
@@ -408,6 +425,7 @@ private fun BillingCard(
     currency: String,
     priceInput: String,
     priceOutput: String,
+    glass: Boolean,
     onToggle: () -> Unit,
     onCurrencyChange: (String) -> Unit,
     onPriceInputChange: (String) -> Unit,
@@ -421,10 +439,11 @@ private fun BillingCard(
     )
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .liquidGlass(shape = RoundedCornerShape(16.dp), enabled = glass)
             .animateContentSize(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -517,6 +536,7 @@ private fun ModelCard(
     priceInput: String,
     priceOutput: String,
     loading: Boolean,
+    glass: Boolean,
     onClick: () -> Unit,
 ) {
     val name = model.ifBlank { stringResource(R.string.settings_model_hint) }
@@ -527,10 +547,11 @@ private fun ModelCard(
     )
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .liquidGlass(shape = RoundedCornerShape(16.dp), enabled = glass)
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -601,6 +622,43 @@ private fun String.filterPriceInput(): String {
         normalized.substring(0, firstDot + 1) + normalized.substring(firstDot + 1).filter { it.isDigit() }
     } else {
         normalized
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    glass: Boolean,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        color = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(shape = shape, enabled = glass),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
     }
 }
 

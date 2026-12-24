@@ -2,13 +2,19 @@
 
 package com.md3chat.ui.chat
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.speech.RecognizerIntent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +48,9 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -70,6 +80,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -77,14 +88,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -92,6 +108,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import com.md3chat.AppViewModel
 import com.md3chat.Draft
 import com.md3chat.ModelsState
@@ -104,10 +121,15 @@ import com.md3chat.data.settings.Pricing
 import com.md3chat.ui.components.MarkdownContent
 import com.md3chat.ui.components.ModelPicker
 import com.md3chat.ui.components.TypingText
+import com.md3chat.ui.components.liquidGlass
 import com.md3chat.ui.components.parseMarkdown
+import com.md3chat.data.ImageAttachments
+import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val PICK_MIME_TYPES = arrayOf("text/*", "application/json", "application/octet-stream")
 private const val MAX_ATTACHMENT_CHARS = 60_000
@@ -140,11 +162,14 @@ fun ChatScreen(
     val modelSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var attachment by remember { mutableStateOf<Attachment?>(null) }
+    var imageDataUrl by remember { mutableStateOf<String?>(null) }
+    var pendingPhotoFile by remember { mutableStateOf<File?>(null) }
     var showModelSheet by rememberSaveable { mutableStateOf(false) }
     var modelQuery by rememberSaveable { mutableStateOf("") }
     var modelFilter by rememberSaveable { mutableStateOf("") }
 
     val settingsValue = settings ?: AppSettings()
+    val glass = settingsValue.liquidGlassEnabled
     val totalCost = remember(messages) { messages.sumOf { it.cost } }
     val copiedMessage = stringResource(R.string.chat_copied)
     val shareSubject = stringResource(R.string.chat_share_subject)
@@ -159,6 +184,29 @@ fun ChatScreen(
                 attachment = Attachment(displayName(context, uri), content.take(MAX_ATTACHMENT_CHARS))
             }
         }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            ImageAttachments.dataUrlFromUri(context, uri)?.let { imageDataUrl = it }
+        }
+    }
+
+    val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val file = pendingPhotoFile
+        pendingPhotoFile = null
+        if (success && file != null) {
+            ImageAttachments.dataUrlFromUri(context, Uri.fromFile(file))?.let { imageDataUrl = it }
+            file.delete()
+        } else {
+            file?.delete()
+        }
+    }
+
+    val takePhoto: () -> Unit = {
+        val file = createCapturedPhotoFile(context)
+        pendingPhotoFile = file
+        cameraPicker.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
     }
 
     val scrollToBottom: () -> Unit = {
@@ -202,6 +250,13 @@ fun ChatScreen(
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
+                    modifier = Modifier.liquidGlass(
+                        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                        enabled = glass,
+                    ),
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = if (glass) Color.Transparent else MaterialTheme.colorScheme.surface,
+                    ),
                     title = {
                         ModelSelector(
                             current = settingsValue.model,
@@ -293,14 +348,24 @@ fun ChatScreen(
                 InputBar(
                     isStreaming = streaming,
                     attachment = attachment,
+                    imageDataUrl = imageDataUrl,
                     incomingDraft = draft,
+                    glass = glass,
                     onSend = { text ->
-                        viewModel.send(text, attachment?.name, attachment?.content)
+                        viewModel.send(text, attachment?.name, attachment?.content, imageDataUrl)
                         attachment = null
+                        imageDataUrl = null
                     },
                     onStop = viewModel::stopStreaming,
+                    onTakePhoto = takePhoto,
+                    onPickPhoto = {
+                        photoPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
                     onPickFile = { filePicker.launch(PICK_MIME_TYPES) },
                     onClearAttachment = { attachment = null },
+                    onClearImage = { imageDataUrl = null },
                     onDraftConsumed = viewModel::consumeDraft,
                 )
             }
@@ -380,12 +445,31 @@ private fun MessageRow(
                     ),
             ) {
                 when {
-                    isUser -> Text(
-                        text = message.content,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(14.dp),
-                    )
+                    isUser -> Column(modifier = Modifier.padding(14.dp)) {
+                        message.imageDataUrl?.let { url ->
+                            val thumb by produceState<ImageBitmap?>(null, message.id) {
+                                value = withContext(Dispatchers.Default) { ImageAttachments.thumbnail(url) }
+                            }
+                            thumb?.let { image ->
+                                Image(
+                                    bitmap = image,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .widthIn(max = 240.dp)
+                                        .clip(RoundedCornerShape(12.dp)),
+                                )
+                                if (message.content.isNotBlank()) Spacer(Modifier.height(8.dp))
+                            }
+                        }
+                        if (message.content.isNotBlank()) {
+                            Text(
+                                text = message.content,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
 
                     isActiveStream -> {
                         val streamingText by streamingTextFlow.collectAsState()
@@ -780,14 +864,23 @@ private fun EmptyState(modifier: Modifier = Modifier) {
 private fun InputBar(
     isStreaming: Boolean,
     attachment: Attachment?,
+    imageDataUrl: String?,
     incomingDraft: Draft?,
+    glass: Boolean,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onPickPhoto: () -> Unit,
     onPickFile: () -> Unit,
     onClearAttachment: () -> Unit,
+    onClearImage: () -> Unit,
     onDraftConsumed: () -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
+    var attachMenuOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val voicePrompt = stringResource(R.string.chat_voice_prompt)
+    val voiceUnavailable = stringResource(R.string.chat_voice_unavailable)
 
     LaunchedEffect(incomingDraft?.id) {
         val draft = incomingDraft ?: return@LaunchedEffect
@@ -795,8 +888,68 @@ private fun InputBar(
         onDraftConsumed()
     }
 
-    Surface(tonalElevation = 3.dp) {
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrEmpty()) {
+                text = if (text.isBlank()) spoken else "$text $spoken"
+            }
+        }
+    }
+
+    val startVoice: () -> Unit = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, voicePrompt)
+        }
+        runCatching { voiceLauncher.launch(intent) }
+            .onFailure { Toast.makeText(context, voiceUnavailable, Toast.LENGTH_SHORT).show() }
+    }
+
+    val shape = if (glass) RoundedCornerShape(28.dp) else RectangleShape
+    Surface(
+        color = if (glass) Color.Transparent else MaterialTheme.colorScheme.surface,
+        tonalElevation = if (glass) 0.dp else 3.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(if (glass) 8.dp else 0.dp)
+            .liquidGlass(shape = shape, enabled = glass),
+    ) {
         Column {
+            imageDataUrl?.let { url ->
+                val thumb by produceState<ImageBitmap?>(null, url) {
+                    value = withContext(Dispatchers.Default) { ImageAttachments.thumbnail(url) }
+                }
+                thumb?.let { image ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            bitmap = image,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        IconButton(onClick = onClearImage) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.chat_photo_remove),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             attachment?.let { file ->
                 Row(
                     modifier = Modifier
@@ -834,11 +987,39 @@ private fun InputBar(
                     .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                IconButton(onClick = onPickFile) {
-                    Icon(
-                        imageVector = Icons.Outlined.AttachFile,
-                        contentDescription = stringResource(R.string.chat_attach),
-                    )
+                Box {
+                    IconButton(onClick = { attachMenuOpen = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.AttachFile,
+                            contentDescription = stringResource(R.string.chat_attach),
+                        )
+                    }
+                    DropdownMenu(expanded = attachMenuOpen, onDismissRequest = { attachMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_take_photo)) },
+                            leadingIcon = { Icon(Icons.Outlined.PhotoCamera, contentDescription = null) },
+                            onClick = {
+                                attachMenuOpen = false
+                                onTakePhoto()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_pick_photo)) },
+                            leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
+                            onClick = {
+                                attachMenuOpen = false
+                                onPickPhoto()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_attach_file)) },
+                            leadingIcon = { Icon(Icons.Outlined.AttachFile, contentDescription = null) },
+                            onClick = {
+                                attachMenuOpen = false
+                                onPickFile()
+                            },
+                        )
+                    }
                 }
                 OutlinedTextField(
                     value = text,
@@ -849,6 +1030,12 @@ private fun InputBar(
                     maxLines = 6,
                 )
                 Spacer(Modifier.width(8.dp))
+                IconButton(onClick = startVoice) {
+                    Icon(
+                        imageVector = Icons.Outlined.Mic,
+                        contentDescription = stringResource(R.string.chat_voice),
+                    )
+                }
                 if (isStreaming) {
                     FilledIconButton(onClick = onStop, modifier = Modifier.size(48.dp)) {
                         Icon(
@@ -863,7 +1050,7 @@ private fun InputBar(
                             onSend(outgoing)
                             text = ""
                         },
-                        enabled = text.isNotBlank() || attachment != null,
+                        enabled = text.isNotBlank() || attachment != null || imageDataUrl != null,
                         modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
@@ -892,3 +1079,8 @@ private fun displayName(context: Context, uri: Uri): String =
         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         ?: uri.lastPathSegment
         ?: "file"
+
+private fun createCapturedPhotoFile(context: Context): File {
+    val directory = File(context.cacheDir, "images").apply { mkdirs() }
+    return File.createTempFile("capture_", ".jpg", directory)
+}

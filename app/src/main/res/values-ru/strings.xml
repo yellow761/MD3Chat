@@ -43,6 +43,13 @@
     <string name="chat_continue">Продолжить</string>
     <string name="chat_attach">Прикрепить файл</string>
     <string name="chat_attachment_remove">Удалить вложение</string>
+    <string name="chat_take_photo">Сделать фото</string>
+    <string name="chat_pick_photo">Выбрать фото</string>
+    <string name="chat_attach_file">Прикрепить файл</string>
+    <string name="chat_photo_remove">Удалить фото</string>
+    <string name="chat_voice">Голосовой ввод</string>
+    <string name="chat_voice_prompt">Говорите</string>
+    <string name="chat_voice_unavailable">Голосовой ввод недоступен на этом устройстве</string>
     <string name="chat_export">Экспортировать чат (.md)</string>
     <string name="chat_share_subject">Диалог MD3Chat</string>
     <string name="chat_action_share">Поделиться</string>
@@ -80,6 +87,9 @@
     <string name="settings_language_en">English</string>
     <string name="settings_language_ru">Русский</string>
     <string name="settings_saved">Настройки сохранены</string>
+    <string name="settings_section_appearance">Оформление</string>
+    <string name="settings_liquid_glass">Liquid Glass</string>
+    <string name="settings_liquid_glass_desc">Полупрозрачные стеклянные панели со световыми бликами</string>
     <string name="settings_section_billing">Учёт токенов и стоимости</string>
     <string name="settings_billing_summary">%1$s · %2$s / %3$s за 1M</string>
     <string name="settings_billing_hint">Подставлен ориентировочный тариф — скорректируйте цифры под цены вашего API-провайдера</string>

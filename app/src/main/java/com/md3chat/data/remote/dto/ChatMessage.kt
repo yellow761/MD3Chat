@@ -3,6 +3,7 @@ package com.md3chat.data.remote.dto
 data class ChatMessage(
     val role: String,
     val content: String,
+    val imageDataUrl: String? = null,
 ) {
     companion object {
         const val ROLE_SYSTEM = "system"

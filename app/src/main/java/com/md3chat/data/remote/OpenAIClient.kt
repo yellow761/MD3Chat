@@ -98,10 +98,24 @@ class OpenAIClient(
     ): Request {
         val messagesArray = JSONArray()
         messages.forEach { message ->
+            val content: Any = if (message.imageDataUrl != null) {
+                JSONArray().apply {
+                    if (message.content.isNotBlank()) {
+                        put(JSONObject().put("type", "text").put("text", message.content))
+                    }
+                    put(
+                        JSONObject()
+                            .put("type", "image_url")
+                            .put("image_url", JSONObject().put("url", message.imageDataUrl)),
+                    )
+                }
+            } else {
+                message.content
+            }
             messagesArray.put(
                 JSONObject()
                     .put("role", message.role)
-                    .put("content", message.content),
+                    .put("content", content),
             )
         }
 

@@ -31,4 +31,5 @@ data class MessageEntity(
     val completionTokens: Int = 0,
     val cost: Double = 0.0,
     val truncated: Boolean = false,
+    val imageDataUrl: String? = null,
 )

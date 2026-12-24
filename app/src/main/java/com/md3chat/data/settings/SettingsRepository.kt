@@ -43,6 +43,7 @@ data class AppSettings(
     val priceOutputPerMillion: Double = Pricing.defaultOutputPrice(Pricing.USD),
     val maxTokens: Int = 0,
     val contextDepth: Int = 0,
+    val liquidGlassEnabled: Boolean = false,
 ) {
     fun costOf(promptTokens: Int, completionTokens: Int): Double =
         promptTokens / 1_000_000.0 * priceInputPerMillion +
@@ -80,6 +81,7 @@ class SettingsRepository(
             priceOutputPerMillion = prefs[KEY_PRICE_OUT] ?: Pricing.defaultOutputPrice(currency),
             maxTokens = prefs[KEY_MAX_TOKENS] ?: 0,
             contextDepth = prefs[KEY_CONTEXT_DEPTH] ?: 0,
+            liquidGlassEnabled = prefs[KEY_LIQUID_GLASS] ?: false,
         )
     }
 
@@ -132,6 +134,10 @@ class SettingsRepository(
 
     suspend fun setContextDepth(value: Int) {
         store.edit { it[KEY_CONTEXT_DEPTH] = value }
+    }
+
+    suspend fun setLiquidGlass(value: Boolean) {
+        store.edit { it[KEY_LIQUID_GLASS] = value }
     }
 
     suspend fun setCachedModels(models: List<ModelInfo>) {
@@ -198,6 +204,7 @@ class SettingsRepository(
         private val KEY_PRICE_OUT = doublePreferencesKey("price_output_per_million")
         private val KEY_MAX_TOKENS = intPreferencesKey("max_tokens")
         private val KEY_CONTEXT_DEPTH = intPreferencesKey("context_depth")
+        private val KEY_LIQUID_GLASS = booleanPreferencesKey("liquid_glass_enabled")
         private val KEY_MODELS = stringPreferencesKey("cached_models")
         private val KEY_FAVORITES = stringPreferencesKey("favorite_models")
 
