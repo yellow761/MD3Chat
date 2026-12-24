@@ -20,8 +20,8 @@ interface MessageDao {
 
     @Query(
         "UPDATE messages SET content = :content, isStreaming = :isStreaming, " +
-            "promptTokens = :promptTokens, completionTokens = :completionTokens, cost = :cost " +
-            "WHERE id = :id",
+            "promptTokens = :promptTokens, completionTokens = :completionTokens, " +
+            "cost = :cost, truncated = :truncated WHERE id = :id",
     )
     suspend fun finalize(
         id: Long,
@@ -30,5 +30,9 @@ interface MessageDao {
         promptTokens: Int,
         completionTokens: Int,
         cost: Double,
+        truncated: Boolean,
     )
+
+    @Query("DELETE FROM messages WHERE sessionId = :sessionId AND id >= :id")
+    suspend fun deleteFrom(sessionId: Long, id: Long)
 }

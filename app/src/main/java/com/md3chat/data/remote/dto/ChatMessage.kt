@@ -14,4 +14,6 @@ data class ChatMessage(
 data class ModelInfo(
     val id: String,
     val ownedBy: String? = null,
+    val promptPricePerToken: Double = 0.0,
+    val completionPricePerToken: Double = 0.0,
 )

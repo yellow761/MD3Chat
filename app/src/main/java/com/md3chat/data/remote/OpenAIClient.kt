@@ -31,10 +31,11 @@ class OpenAIClient(
     fun streamChat(
         messages: List<ChatMessage>,
         model: String,
+        maxTokens: Int = 0,
         temperature: Double? = null,
     ): Flow<StreamEvent> = callbackFlow {
         val request = try {
-            buildChatRequest(messages, model, temperature)
+            buildChatRequest(messages, model, maxTokens, temperature)
         } catch (e: Exception) {
             close(e)
             return@callbackFlow
@@ -92,6 +93,7 @@ class OpenAIClient(
     private fun buildChatRequest(
         messages: List<ChatMessage>,
         model: String,
+        maxTokens: Int,
         temperature: Double?,
     ): Request {
         val messagesArray = JSONArray()
@@ -108,6 +110,7 @@ class OpenAIClient(
             .put("messages", messagesArray)
             .put("stream", true)
             .put("stream_options", JSONObject().put("include_usage", true))
+        if (maxTokens > 0) payload.put("max_tokens", maxTokens)
         if (temperature != null) payload.put("temperature", temperature)
 
         return Request.Builder()
@@ -134,17 +137,28 @@ class OpenAIClient(
     private fun parseEvent(data: String): StreamEvent? {
         return try {
             val json = JSONObject(data)
-            StreamEvent(delta = parseDelta(json), usage = parseUsage(json))
+            StreamEvent(
+                delta = parseDelta(json),
+                usage = parseUsage(json),
+                finishReason = parseFinishReason(json),
+            )
         } catch (e: Exception) {
             null
         }
     }
 
     private fun parseDelta(json: JSONObject): String {
-        val choices = json.optJSONArray("choices")
-        if (choices == null || choices.length() == 0) return ""
-        val delta = choices.getJSONObject(0).optJSONObject("delta") ?: return ""
+        val choices = json.optJSONArray("choices") ?: return ""
+        if (choices.length() == 0) return ""
+        val delta = choices.optJSONObject(0)?.optJSONObject("delta") ?: return ""
         return delta.optString("content")
+    }
+
+    private fun parseFinishReason(json: JSONObject): String? {
+        val choices = json.optJSONArray("choices") ?: return null
+        if (choices.length() == 0) return null
+        val reason = choices.optJSONObject(0)?.optString("finish_reason").orEmpty()
+        return reason.ifEmpty { null }
     }
 
     private fun parseUsage(json: JSONObject): TokenUsage? {
@@ -163,9 +177,16 @@ class OpenAIClient(
             for (i in 0 until data.length()) {
                 val item = data.optJSONObject(i) ?: continue
                 val id = item.optString("id")
-                if (id.isNotEmpty()) {
-                    add(ModelInfo(id = id, ownedBy = item.optString("owned_by").ifEmpty { null }))
-                }
+                if (id.isEmpty()) continue
+                val pricing = item.optJSONObject("pricing")
+                add(
+                    ModelInfo(
+                        id = id,
+                        ownedBy = item.optString("owned_by").ifEmpty { null },
+                        promptPricePerToken = pricing?.optString("prompt")?.toDoubleOrNull() ?: 0.0,
+                        completionPricePerToken = pricing?.optString("completion")?.toDoubleOrNull() ?: 0.0,
+                    ),
+                )
             }
         }
     }

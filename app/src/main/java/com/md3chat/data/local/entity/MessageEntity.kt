@@ -30,4 +30,5 @@ data class MessageEntity(
     val promptTokens: Int = 0,
     val completionTokens: Int = 0,
     val cost: Double = 0.0,
+    val truncated: Boolean = false,
 )

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +38,8 @@ data class AppSettings(
     val currency: String = Pricing.USD,
     val priceInputPerMillion: Double = Pricing.defaultInputPrice(Pricing.USD),
     val priceOutputPerMillion: Double = Pricing.defaultOutputPrice(Pricing.USD),
+    val maxTokens: Int = 0,
+    val contextDepth: Int = 0,
 ) {
     fun costOf(promptTokens: Int, completionTokens: Int): Double =
         promptTokens / 1_000_000.0 * priceInputPerMillion +
@@ -72,6 +75,8 @@ class SettingsRepository(
             currency = currency,
             priceInputPerMillion = prefs[KEY_PRICE_IN] ?: Pricing.defaultInputPrice(currency),
             priceOutputPerMillion = prefs[KEY_PRICE_OUT] ?: Pricing.defaultOutputPrice(currency),
+            maxTokens = prefs[KEY_MAX_TOKENS] ?: 0,
+            contextDepth = prefs[KEY_CONTEXT_DEPTH] ?: 0,
         )
     }
 
@@ -110,6 +115,14 @@ class SettingsRepository(
         store.edit { it[KEY_PRICE_OUT] = value }
     }
 
+    suspend fun setMaxTokens(value: Int) {
+        store.edit { it[KEY_MAX_TOKENS] = value }
+    }
+
+    suspend fun setContextDepth(value: Int) {
+        store.edit { it[KEY_CONTEXT_DEPTH] = value }
+    }
+
     companion object {
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
         private val KEY_API_KEY = stringPreferencesKey("api_key_encrypted")
@@ -119,5 +132,7 @@ class SettingsRepository(
         private val KEY_CURRENCY = stringPreferencesKey("currency")
         private val KEY_PRICE_IN = doublePreferencesKey("price_input_per_million")
         private val KEY_PRICE_OUT = doublePreferencesKey("price_output_per_million")
+        private val KEY_MAX_TOKENS = intPreferencesKey("max_tokens")
+        private val KEY_CONTEXT_DEPTH = intPreferencesKey("context_depth")
     }
 }

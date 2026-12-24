@@ -12,4 +12,5 @@ data class ChatSessionEntity(
     val systemPrompt: String,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
+    val isPinned: Boolean = false,
 )

@@ -11,7 +11,7 @@
 [![Material 3](https://img.shields.io/badge/Material%203-Material%20You-6750A4?logo=materialdesign&logoColor=white)](https://m3.material.io)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20v1.1.0-8E7BFF?logo=android&logoColor=white)](https://github.com/yellow761/MD3Chat/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download-APK%20v1.2.0-8E7BFF?logo=android&logoColor=white)](https://github.com/yellow761/MD3Chat/releases/latest)
 
 > Русская версия доступна здесь: **[README_RU.md](README_RU.md)**
 
@@ -23,7 +23,12 @@
 - **Lightweight & native** — a real Kotlin/Compose app, **no WebView**. Fast, smooth and battery-friendly.
 - **Encrypted API key** — the key is encrypted with **AES/GCM** using a hardware-backed key in the **Android Keystore**, and never stored in plaintext.
 - **Smooth SSE streaming** — replies appear token by token over Server-Sent Events, with **Markdown** rendering and **copyable code blocks**. State updates are throttled so long answers stay lag-free.
-- **Token & cost tracking** — every reply shows prompt/completion token counts and an estimated cost in **₽ or $**, with a per-dialog total in the chat header. Choose the currency and set your own per-1M-token prices.
+- **Token & cost tracking** — every reply shows prompt/completion token counts and an estimated cost in **₽ or $**, with a per-dialog total in the chat header. Prices are **auto-filled from the model's pricing** (or sensible per-model defaults) and stay editable.
+- **800+ models, instantly** — a compact model card opens a searchable sheet with vendor filters (All, DeepSeek, Claude, GPT, Gemini, Qwen) and a lazy list.
+- **Stay in control** — bound the output with **max tokens**, trim context with **context depth**, and pick a **role preset** (Default, Programmer, Translator EN ↔ RU, Analyst) in one tap.
+- **Stop & continue** — halt a stream instantly and keep the partial answer, then **Continue** to let the model finish exactly where it stopped.
+- **Attachments & message actions** — attach text/code files (📎), and long-press any message to **copy, share, regenerate**, or **edit & resend**.
+- **Chat management** — smart titles, in-drawer **search**, **pin / rename / delete**, and one-tap **export to `.md`** via the system share sheet.
 - **Material You** — **Dynamic Color** on Android 12+ with matching dark and light themes.
 - **Full RU / EN support** — switch language at runtime and choose per-app language (System / English / Русский).
 
@@ -33,12 +38,15 @@
 | --- | --- |
 | Connectivity | Any OpenAI-compatible `chat/completions` endpoint, model list from `/models` |
 | Chat | Streaming responses, Markdown + code blocks with copy & haptics |
+| Control | Max output tokens, context depth, prompt presets, Stop / Continue |
+| Attachments | Text/code files picked with the system document picker, sent with your question |
+| Messages | Long-press to copy, share, regenerate, or edit and resend |
+| Chats | Smart titles, drawer search, pin, rename, delete, export to `.md` |
+| Models | Searchable picker with vendor filters; pricing auto-loaded from the API |
 | Performance | Release build with R8 minification, throttled SSE state updates, keyed lazy list |
 | Cost | Prompt/completion tokens and cost per reply, per-dialog total, ₽/$ currency |
 | History | Local chat sessions and messages stored with Room |
-| Settings | Base URL, API Key, model picker, system prompt, currency & token prices |
 | Privacy | API key encrypted in Android Keystore, history stays on device |
-| UI | Material 3, Dynamic Color, navigation drawer, onboarding |
 | Language | Per-app language, English & Russian |
 
 ## Setup
@@ -47,10 +55,10 @@
 2. Open **Settings** from the top bar or the navigation drawer.
 3. Enter the **Base URL** of your OpenAI-compatible API, e.g. `https://api.openai.com/v1`.
 4. Paste your **API Key**.
-5. Tap **Load models**, then pick a **model**.
-6. *(Optional)* Set a **system prompt**.
-7. *(Optional)* In **Tokens & cost**, choose **₽ / $** and set the price per **1M input / output tokens** to get accurate cost estimates.
-8. Tap **Save** and start chatting.
+5. Tap the **model card**, then **Load models** and pick a model in the searchable sheet — the price is filled in automatically.
+6. *(Optional)* Set a **system prompt** or a **preset**, and tune **max tokens** / **context depth**.
+7. *(Optional)* In **Tokens & cost**, choose **₽ / $** and adjust the per-**1M** input/output prices.
+8. Tap **Save**, then chat — attach a file with **📎** and long-press messages for more actions.
 
 ## Requirements
 

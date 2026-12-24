@@ -9,4 +9,5 @@ data class TokenUsage(
 data class StreamEvent(
     val delta: String = "",
     val usage: TokenUsage? = null,
+    val finishReason: String? = null,
 )
